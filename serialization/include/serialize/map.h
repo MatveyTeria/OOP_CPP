@@ -8,6 +8,7 @@
 namespace ser {
 
 template <typename K, typename V>
+    requires Serializable<K> && Serializable<V>
 struct serializer<std::map<K, V>> {
     static void apply(const std::map<K, V>& obj, std::ostream& os) {
         const std::uint64_t size = static_cast<std::uint64_t>(obj.size());
@@ -20,6 +21,7 @@ struct serializer<std::map<K, V>> {
 };
 
 template <typename K, typename V>
+    requires Deserializable<K> && Deserializable<V>
 struct deserializer<std::map<K, V>> {
     static void apply(std::map<K, V>& val, std::istream& is) {
         std::uint64_t size = 0;

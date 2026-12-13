@@ -22,7 +22,7 @@ export TEMP   := $(CURDIR)/tmp
 
 # ---- Toolchain -------------------------------------------------------------
 CXX      ?= g++
-CXXFLAGS ?= -std=c++17 -Wall -Wextra -Wpedantic -Werror -O2 -g
+CXXFLAGS ?= -std=c++20 -Wall -Wextra -Wpedantic -Werror -O2 -g
 CPPFLAGS ?= -Iinclude -Itests
 LDFLAGS  ?=
 LDLIBS   ?= -lgtest -lgtest_main -pthread

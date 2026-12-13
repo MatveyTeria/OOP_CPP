@@ -29,8 +29,6 @@ bool Board::hasCoin(Position p) const {
 
 void Board::placeCoin(Position p) {
     // Идемпотентна: повторный вызов на занятую клетку — no-op.
-    // Это осознанно: инициализатор поля кладёт монеты «пачкой»,
-    // и проверять каждую было бы шумом.
     coins_[indexOf(p)] = 1;
 }
 
