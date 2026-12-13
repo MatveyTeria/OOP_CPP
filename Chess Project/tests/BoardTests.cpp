@@ -1,4 +1,3 @@
-// tests/BoardMoveTest.cpp
 #include <gtest/gtest.h>
 #include "chesslib/Board.h"
 
@@ -13,6 +12,7 @@ void expect_zobrist_consistent(const Board& b) {
 
 TEST(BoardFromFen, StartingPosition) {
     Board a = Board::start_position();
+    a.start_position();
     EXPECT_EQ(a.piece_at(0), make_piece(Color::White, PieceType::Rook));
     EXPECT_EQ(a.piece_at(1), make_piece(Color::White, PieceType::Knight));
     EXPECT_EQ(a.piece_at(2), make_piece(Color::White, PieceType::Bishop));

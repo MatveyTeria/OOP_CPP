@@ -1,11 +1,11 @@
 CXX      := g++
-CXXFLAGS := -std=c++20 -Wall -Wextra -Iinclude -IC:/msys64/ucrt64/include
+CXXFLAGS := -std=c++20 -Wall -Wextra -Iinclude -IC:/msys64/ucrt64/include -O3
 GTEST_FLAGS := ...
 
-LIB_SRCS := src/Board.cpp
+LIB_SRCS := src/Board.cpp src/Game.cpp src/MoveGenerator.cpp src/MoveValidator.cpp
 LIB_OBJS := $(LIB_SRCS:.cpp=.o)
 
-TEST_SRCS := tests/BoardTests.cpp
+TEST_SRCS := tests/BoardTests.cpp tests/MoveGeneratorTests.cpp tests/GameTests.cpp
 TEST_OBJS := $(TEST_SRCS:.cpp=.o)
 
 export TMPDIR := $(CURDIR)/tmp

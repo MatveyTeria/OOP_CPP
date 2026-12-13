@@ -1,0 +1,5 @@
+C:/OOP_CPP/Chess Project/build/CMakeFiles/ChessProject.dir
+C:/OOP_CPP/Chess Project/build/CMakeFiles/edit_cache.dir
+C:/OOP_CPP/Chess Project/build/CMakeFiles/rebuild_cache.dir
+C:/OOP_CPP/Chess Project/build/CMakeFiles/ChessProject_autogen_timestamp_deps.dir
+C:/OOP_CPP/Chess Project/build/CMakeFiles/ChessProject_autogen.dir

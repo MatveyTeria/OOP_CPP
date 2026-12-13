@@ -1,5 +1,5 @@
 #include "chesslib/Board.h"
-
+#include <cassert>
 #include <stdexcept>
 
 namespace
@@ -28,6 +28,13 @@ namespace
         default:
             return chesslib::kEmpty;
         } 
+    }
+
+    std::array<uint8_t, 64> make_empty() {
+        std::array<uint8_t, 64> res;
+        for (int i = 0; i < 64; i++)
+            res[i] = chesslib::kEmpty;
+        return res;
     }
 } // namespace
 
@@ -72,14 +79,6 @@ constexpr std::array<uint64_t, 16> castling = [] {
 }();
 
 } // namespace zobrist
-
-#include "chesslib/Board.h"
-#include <cassert>
-#include <stdexcept>
-
-namespace { /* piece_from_char ... без изменений */ }
-
-namespace zobrist { /* см. выше */ }
 
 namespace chesslib {
 
@@ -159,7 +158,6 @@ Board Board::from_fen(std::string_view fen) {
         b.ep_file_ = int8_t(fields[3][0] - 'a');
     }
 
-    // ---- halfmove clock (без atoi: string_view не нуль-терминирован) ----
     int hc = 0;
     for (char c : fields[4]) {
         if (c < '0' || c > '9')
@@ -169,7 +167,6 @@ Board Board::from_fen(std::string_view fen) {
     }
     b.halfmove_clock_ = uint8_t(hc);
 
-    // ---- ГЛАВНОЕ: установить zobrist, иначе инвариант нарушен ----
     b.zobrist_ = b.recompute_zobrist();
     return b;
 }
