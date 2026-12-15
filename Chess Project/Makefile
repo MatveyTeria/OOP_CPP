@@ -2,7 +2,7 @@ CXX      := g++
 CXXFLAGS := -std=c++20 -Wall -Wextra -Iinclude -IC:/msys64/ucrt64/include -O3
 GTEST_FLAGS := ...
 
-LIB_SRCS := src/Board.cpp src/Game.cpp src/MoveGenerator.cpp src/MoveValidator.cpp
+LIB_SRCS := src/Board.cpp src/Game.cpp src/MoveGenerator.cpp src/MoveValidator.cpp src/BotPlayer.cpp src/ConsolePlayer.cpp src/ConsoleObserver.cpp
 LIB_OBJS := $(LIB_SRCS:.cpp=.o)
 
 TEST_SRCS := tests/BoardTests.cpp tests/MoveGeneratorTests.cpp tests/GameTests.cpp

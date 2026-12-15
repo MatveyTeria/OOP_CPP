@@ -1,0 +1,244 @@
+// .\Money_robots\src\strategies\GlobalGreedyStrategy.cpp
+#include "GlobalGreedyStrategy.hpp"
+
+#include <algorithm>
+#include <vector>
+
+namespace {
+
+// Сколько других монет в «квадрате» радиуса r вокруг target.
+// Расстояние Чебышева: max(|dr|, |dc|) <= r.
+int clusterSizeAround(const std::vector<Position>& coins,
+                      const Position& target, int r) noexcept {
+    int count = 0;
+    for (const auto& c : coins) {
+        if (c == target) continue;
+        const int dr = std::abs(c.row - target.row);
+        const int dc = std::abs(c.col - target.col);
+        if (std::max(dr, dc) <= r) ++count;
+    }
+    return count;
+}
+
+// Один жадный шаг к target на пустой сетке
+Action firstStepToward(const Position& from, const Position& to) noexcept {
+    if (from.row < to.row) return Action::Down;
+    if (from.row > to.row) return Action::Up;
+    if (from.col < to.col) return Action::Right;
+    if (from.col > to.col) return Action::Left;
+    return Action::Stay;
+}
+
+} // namespace
+
+Action GlobalGreedyStrategy::chooseAction(const GameState& state) {
+    const Board& board = state.board;
+    const Position cur = state.robots[state.self_index].position();
+
+    // Уже на монете — ждём, чтобы движок её собрал на «прибытии».
+    if (board.hasCoin(cur)) return Action::Stay;
+
+    const auto coins = board.coinPositions();
+    if (coins.empty()) return Action::Stay;
+
+    // Сортируем копию (coinPositions возвращает vector по значению — его и сортируем).
+    // Ключ 1: манхэттен до нас.
+    // Ключ 2: плотность кластера вокруг монеты (больше = лучше).
+    // Ключ 3-4: row/col для детерминизма.
+    auto sorted = coins;
+    std::sort(sorted.begin(), sorted.end(),
+              [&](const Position& a, const Position& b) {
+        const int da = cur.manhattanTo(a);
+        const int db = cur.manhattanTo(b);
+        if (da != db) return da < db;
+        const int ca = clusterSizeAround(sorted, a, 2);
+        const int cb = clusterSizeAround(sorted, b, 2);
+        if (ca != cb) return ca > cb;
+        if (a.row != b.row) return a.row < b.row;
+        return a.col < b.col;
+    });
+
+    return firstStepToward(cur, sorted.front());
+}
+
+// .\Money_robots\src\strategies\GlobalGreedyStrategy.hpp
+#pragma once
+#include "IRobotStrategy.hpp"
+
+class GlobalGreedyStrategy final : public IRobotStrategy {
+public:
+    [[nodiscard]] std::string name() const override { return "greedy"; }
+    [[nodiscard]] Action chooseAction(const GameState& state) override;
+};
+
+// .\Money_robots\src\strategies\GreedyDistanceStrategy.cpp
+#include "GreedyDistanceStrategy.hpp"
+
+namespace {
+
+// Один шаг по направлению к цели. Приоритет осей фиксирован (сначала row).
+// На пустой сетке это всегда кратчайший путь.
+Action stepToward(Position from, Position to) noexcept {
+    if (from.row < to.row) return Action::Down;
+    if (from.row > to.row) return Action::Up;
+    if (from.col < to.col) return Action::Right;
+    if (from.col > to.col) return Action::Left;
+    return Action::Stay;
+}
+
+} // namespace
+
+Action GreedyDistanceStrategy::chooseAction(const GameState& state) {
+    const Board& board = state.board;
+    const Position cur = state.robots[state.self_index].position();
+
+    if (board.hasCoin(cur)) return Action::Stay;
+
+    const auto coins = board.coinPositions();
+    if (coins.empty()) return Action::Stay;
+
+    // Линейный проход за минимумом по манхэттену.
+    // std::min_element не подходит напрямую: нужен tie-break по (row, col),
+    // а лямбда в min_element сравнивает только «a < b». Мы это выражаем
+    // через явный проход — читается проще и без лишних лямбд.
+    Position best = coins.front();
+    int best_dist = cur.manhattanTo(best);
+    for (std::size_t i = 1; i < coins.size(); ++i) {
+        const Position& c = coins[i];
+        const int d = cur.manhattanTo(c);
+        const bool better_dist = d < best_dist;
+        const bool tie_and_earlier =
+            d == best_dist &&
+            (c.row < best.row || (c.row == best.row && c.col < best.col));
+        if (better_dist || tie_and_earlier) {
+            best_dist = d;
+            best = c;
+        }
+    }
+    return stepToward(cur, best);
+}
+
+// .\Money_robots\src\strategies\GreedyDistanceStrategy.hpp
+#pragma once
+#include "IRobotStrategy.hpp"
+
+class GreedyDistanceStrategy final : public IRobotStrategy {
+public:
+    [[nodiscard]] std::string name() const override { return "distance"; }
+    [[nodiscard]] Action chooseAction(const GameState& state) override;
+};
+
+// .\Money_robots\src\strategies\IRobotStrategy.hpp
+#pragma once
+#include <string>
+#include "Action.hpp"
+#include "GameState.hpp"
+
+class IRobotStrategy {
+public:
+    virtual ~IRobotStrategy() = default;
+    [[nodiscard]] virtual std::string name() const = 0;
+    [[nodiscard]] virtual Action chooseAction(const GameState& state) = 0;
+};
+
+// .\Money_robots\src\strategies\IdleStrategy.cpp
+#include "IdleStrategy.hpp"
+
+Action IdleStrategy::chooseAction(const GameState&) {
+    return Action::Stay;
+}
+
+// .\Money_robots\src\strategies\IdleStrategy.hpp
+#pragma once
+#include "IRobotStrategy.hpp"
+
+class IdleStrategy final : public IRobotStrategy {
+public:
+    [[nodiscard]] std::string name() const override { return "idle"; }
+    [[nodiscard]] Action chooseAction(const GameState&) override;
+};
+
+// .\Money_robots\src\strategies\NearestCoinStrategy.cpp
+
+
+// .\Money_robots\src\strategies\NearestCoinStrategy.hpp
+
+
+// .\Money_robots\src\strategies\RandomStrategy.cpp
+#include "RandomStrategy.hpp"
+
+Action RandomStrategy::chooseAction(const GameState& state) {
+    // static constexpr — таблица собрана на этапе компиляции,
+    // живёт в .rodata, никаких аллокаций при каждом вызове.
+    static constexpr Action kActions[] = {
+        Action::Up, Action::Down, Action::Left, Action::Right, Action::Stay
+    };
+    return kActions[state.rng_value % 5u];
+}
+
+// .\Money_robots\src\strategies\RandomStrategy.hpp
+#pragma once
+#include "IRobotStrategy.hpp"
+
+class RandomStrategy final : public IRobotStrategy {
+public:
+    [[nodiscard]] std::string name() const override { return "random"; }
+    [[nodiscard]] Action chooseAction(const GameState& state) override;
+};
+
+// .\Money_robots\src\strategies\StrategyRegistry.hpp
+#pragma once
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+#include "IRobotStrategy.hpp"
+
+class StrategyRegistry {
+public:
+    using Factory = std::function<std::unique_ptr<IRobotStrategy>()>;
+
+    void registerFactory(const std::string& name, Factory f);
+    [[nodiscard]] std::unique_ptr<IRobotStrategy> create(const std::string& name) const; // throws std::invalid_argument
+    [[nodiscard]] std::vector<std::string> names() const;
+    [[nodiscard]] bool contains(const std::string& name) const;
+
+    // Регистрирует все встроенные стратегии
+    static StrategyRegistry createDefault();
+
+private:
+    std::map<std::string, Factory> factories_;
+};
+
+// .\Money_robots\src\strategies\SweepStrategy.cpp
+#include "SweepStrategy.hpp"
+
+Action SweepStrategy::chooseAction(const GameState& state) {
+    const Board& board = state.board;
+    const Position pos = state.robots[state.self_index].position();
+
+    // Стоим на монете — ждём, чтобы движок её собрал на «прибытии».
+    if (board.hasCoin(pos)) return Action::Stay;
+
+    const int cols = board.cols();
+    const int rows = board.rows();
+    const bool going_right = (pos.row % 2 == 0);
+
+    // Змейка: чётные строки вправо, нечётные влево, на краю — вниз.
+    if (going_right  && pos.col < cols - 1) return Action::Right;
+    if (!going_right && pos.col > 0)        return Action::Left;
+    if (pos.row < rows - 1)                 return Action::Down;
+    return Action::Stay;   // нижний правый угол — дальше некуда
+}
+
+// .\Money_robots\src\strategies\SweepStrategy.hpp
+#pragma once
+#include "IRobotStrategy.hpp"
+
+class SweepStrategy final : public IRobotStrategy {
+public:
+    [[nodiscard]] std::string name() const override { return "sweep"; }
+    [[nodiscard]] Action chooseAction(const GameState& state) override;
+};
+

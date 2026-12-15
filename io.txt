@@ -1,0 +1,183 @@
+// .\Money_robots\src\io\ConsoleBoardRenderer.cpp
+#include "ConsoleBoardRenderer.hpp"
+
+#include <iomanip>
+#include <ostream>
+#include <vector>
+
+void ConsoleBoardRenderer::render(const Board& board,
+                                  const std::vector<Robot>& robots,
+                                  std::ostream& os) const {
+    // Таблица «кто где» — чтобы не звать hasRobot(...) в двойном цикле.
+    std::vector<std::vector<int>> robot_at(
+        board.rows(), std::vector<int>(board.cols(), -1));
+    for (const auto& r : robots) {
+        const Position p = r.position();
+        robot_at[p.row][p.col] = r.index();
+    }
+
+    os << "    ";
+    for (int c = 0; c < board.cols(); ++c) {
+        os << (c % 10);
+    }
+    os << '\n';
+
+    for (int r = 0; r < board.rows(); ++r) {
+        os << std::setw(3) << r << ' ';
+        for (int c = 0; c < board.cols(); ++c) {
+            const int idx = robot_at[r][c];
+            if (idx >= 0) {
+                os << static_cast<char>('0' + (idx % 10));
+            } else if (board.hasCoin({r, c})) {
+                os << '*';
+            } else {
+                os << '.';
+            }
+        }
+        os << '\n';
+    }
+    os << '\n';
+}
+
+// .\Money_robots\src\io\ConsoleBoardRenderer.hpp
+
+
+
+// .\Money_robots\src\io\DetailedObserver.cpp
+#include "DetailedObserver.hpp"
+
+#include <istream>
+#include <ostream>
+#include <string>
+
+namespace {
+
+const char* actionName(Action a) noexcept {
+    switch (a) {
+        case Action::Up:    return "Up";
+        case Action::Down:  return "Down";
+        case Action::Left:  return "Left";
+        case Action::Right: return "Right";
+        case Action::Stay:  return "Stay";
+    }
+    return "?";
+}
+
+} // namespace
+
+DetailedObserver::DetailedObserver(std::istream& in, std::ostream& out)
+    : in_(in), out_(out) {}
+
+void DetailedObserver::onGameStart(const Board& board,
+                                   const std::vector<Robot>& robots) {
+    out_ << "=== Game started ===\n";
+    renderer_.render(board, robots, out_);
+}
+
+void DetailedObserver::onTurnStart(int turn,
+                                   const std::vector<Robot>& robots) {
+    out_ << "-- Turn " << (turn + 1) << " --\n";
+    for (const auto& r : robots) {
+        out_ << "  " << r.name() << " @ ("
+             << r.position().row << ',' << r.position().col
+             << ") score=" << r.score() << '\n';
+    }
+}
+
+void DetailedObserver::onTurnEnd(int,
+                                 const std::vector<Action>& actions,
+                                 const Board& board,
+                                 const std::vector<Robot>& robots) {
+    renderer_.render(board, robots, out_);
+
+    out_ << "Actions: ";
+    for (std::size_t i = 0; i < actions.size(); ++i) {
+        if (i) out_ << ", ";
+        out_ << robots[i].name() << '=' << actionName(actions[i]);
+    }
+    out_ << "\nPress Enter to continue...";
+    out_.flush();   // важно: пользователь должен увидеть «Press Enter» до get()
+    in_.get();      // один символ; EOF безопасен (вернёт EOF, продолжим)
+}
+
+// .\Money_robots\src\io\DetailedObserver.hpp
+#pragma once
+#include <iosfwd>
+#include "ConsoleBoardRenderer.hpp"
+#include "IGameObserver.hpp"
+
+class DetailedObserver final : public IGameObserver {
+public:
+    // Потоки инжектируются — тестируем через stringstream.
+    DetailedObserver(std::istream& in, std::ostream& out);
+
+    void onGameStart(const Board& board,
+                     const std::vector<Robot>& robots) override;
+    void onTurnStart(int turn,
+                     const std::vector<Robot>& robots) override;
+    void onTurnEnd(int turn,
+                   const std::vector<Action>& actions,
+                   const Board& board,
+                   const std::vector<Robot>& robots) override;
+    void onGameEnd(const GameResult& result) override;
+
+private:
+    std::istream& in_;
+    std::ostream& out_;
+    ConsoleBoardRenderer renderer_;
+};
+
+// .\Money_robots\src\io\FastObserver.cpp
+#include "FastObserver.hpp"
+
+void FastObserver::onGameEnd(const GameResult& result) {
+    out_ << "\n=== Results ===\n";
+    for (int idx : result.ranking()) {
+        const auto& p = result.players[idx];
+        out_ << "  " << p.name
+             << "  score=" << p.score
+             << "  lastCoinTurn=" << p.last_coin_turn
+             << "  distance=" << p.distance << '\n';
+    }
+}
+
+// .\Money_robots\src\io\FastObserver.hpp
+#pragma once
+#include <ostream>
+#include "IGameObserver.hpp"
+
+class FastObserver final : public IGameObserver {
+public:
+    explicit FastObserver(std::ostream& out) : out_(out) {}
+
+    void onGameStart(const Board&, const std::vector<Robot>&) override {
+        out_ << "Game started\n";
+    }
+    void onTurnStart(int, const std::vector<Robot>&) override {}
+    void onTurnEnd(int, const std::vector<Action>&,
+                   const Board&, const std::vector<Robot>&) override {}
+    void onGameEnd(const GameResult& result) override;
+
+private:
+    std::ostream& out_;
+};
+
+// .\Money_robots\src\io\IGameObserver.hpp
+#pragma once
+#include "Action.hpp"
+#include "Board.hpp"
+#include "Robot.hpp"
+#include "GameResult.hpp"
+
+class IGameObserver {
+public:
+    virtual ~IGameObserver() = default;
+    virtual void onGameStart(const Board&, const std::vector<Robot>&) = 0;
+    virtual void onTurnStart(int turn, const std::vector<Robot>&) = 0;
+    virtual void onTurnEnd(int turn,
+                           const std::vector<Action>& actions,
+                           const Board& board,
+                           const std::vector<Robot>& robots) = 0;
+    virtual void onGameEnd(const GameResult&) = 0;
+};
+

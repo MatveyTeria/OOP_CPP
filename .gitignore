@@ -3,3 +3,4 @@ oop_git
 oop_git.pub
 *.o
 *.exe
+*.d

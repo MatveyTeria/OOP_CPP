@@ -1,32 +1,27 @@
-#include <QApplication>
-
 #include <memory>
 
 #include "chesslib/Game.h"
-#include "chesslib/HumanPlayer.h"
+#include "chesslib/ConsolePlayer.h"
 #include "chesslib/BotPlayer.h"
-#include "gui/ChessApplication.h"
+#include "chesslib/ConsoleObserver.h"
 
-int main(int argc, char* argv[])
+int main()
 {
-    QApplication qt_app(argc, argv);
+    using namespace chesslib;
 
-    auto human = std::make_unique<chesslib::HumanPlayer>();
-    auto* human_ptr = human.get();
+    auto white = std::make_unique<ConsolePlayer>();
+    auto black = std::make_unique<BotPlayer>();
 
-    auto bot = std::make_unique<chesslib::BotPlayer>();
-
-    auto game = std::make_unique<chesslib::Game>(
-        std::move(human),
-        std::move(bot)
+    auto game = std::make_unique<Game>(
+        std::move(white),
+        std::move(black)
     );
 
-    chesslib::ChessApplication application(
-        std::move(game),
-        *human_ptr
-    );
+    auto observer = std::make_shared<ConsoleObserver>();
 
-    application.show();
+    game->add_observer(observer);
 
-    return qt_app.exec();
+    game->play_turn();
+
+    return 0;
 }

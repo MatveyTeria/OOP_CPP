@@ -4,7 +4,7 @@ GTEST_FLAGS := ...
 
 LIB_SRCS := src/audio/WavReader.cpp src/config/ConfigParser.cpp \
 	src/converters/AudioConverters.cpp src/factory/ConverterFactories.cpp \
-	src/factory/ConverterRegistry.cpp
+	src/factory/ConverterRegistry.cpp src/audio/WavWriter.cpp
 LIB_OBJS := $(LIB_SRCS:.cpp=.o)
 
 TEST_SRCS := tests/ExceptionsTests.cpp

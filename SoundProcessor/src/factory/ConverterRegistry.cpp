@@ -70,7 +70,7 @@ std::string ConverterRegistry::help() const {
     return result;
 }
 
-void ConverterRegistry::register_default(void) const {
+void ConverterRegistry::register_default(void) {
     register_factory(std::make_unique<MuteFactory>());
     register_factory(std::make_unique<MixFactory>());
     register_factory(std::make_unique<GainFactory>());

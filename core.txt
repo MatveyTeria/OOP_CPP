@@ -1,0 +1,482 @@
+// .\Money_robots\src\core\Action.hpp
+#pragma once
+#include <utility>
+
+enum class Action { Up, Down, Left, Right, Stay };
+
+// Возвращает изменение координат; Stay → (0,0)
+[[nodiscard]] std::pair<int,int> deltaOf(Action a) noexcept;
+
+// .\Money_robots\src\core\Board.cpp
+#include "Board.hpp"
+
+#include <stdexcept>
+
+Board::Board(int rows, int cols)
+    : rows_(rows), cols_(cols)
+{
+    if (rows <= 0 || cols <= 0) {
+        throw std::invalid_argument("Board: rows and cols must be positive");
+    }
+    const std::size_t total =
+        static_cast<std::size_t>(rows_) * static_cast<std::size_t>(cols_);
+    coins_.assign(total, std::uint8_t{0});
+}
+
+std::size_t Board::indexOf(Position p) const {
+    // Единственное место в классе, где проверяются границы.
+    // Всё остальное полагается на то, что indexOf уже бросил, если надо.
+    if (p.row < 0 || p.row >= rows_ || p.col < 0 || p.col >= cols_) {
+        throw std::out_of_range("Board: position out of bounds");
+    }
+    return static_cast<std::size_t>(p.row) * static_cast<std::size_t>(cols_)
+           + static_cast<std::size_t>(p.col);
+}
+
+bool Board::hasCoin(Position p) const {
+    return coins_[indexOf(p)] != 0;
+}
+
+void Board::placeCoin(Position p) {
+    // Идемпотентна: повторный вызов на занятую клетку — no-op.
+    // Это осознанно: инициализатор поля кладёт монеты «пачкой»,
+    // и проверять каждую было бы шумом.
+    coins_[indexOf(p)] = 1;
+}
+
+bool Board::takeCoin(Position p) {
+    auto& cell = coins_[indexOf(p)];
+    if (cell == 0) return false;
+    cell = 0;
+    return true;
+}
+
+int Board::remainingCoins() const noexcept {
+    // O(rows*cols). Для полей до 100×100 — мгновенно.
+    // Если бы это было узким местом, хранили бы счётчик полем
+    // и инкрементировали/декрементировали в place/take.
+    int count = 0;
+    for (auto c : coins_) {
+        if (c) ++count;
+    }
+    return count;
+}
+
+std::vector<Position> Board::coinPositions() const {
+    std::vector<Position> out;
+    out.reserve(static_cast<std::size_t>(remainingCoins()));
+
+    // Порядок обхода — строго построчный (row-major). Это ВАЖНО:
+    // стратегии, которые берут coins.front() и tie-break'ают по порядку,
+    // получат детерминированное поведение. Не меняйте порядок без причины.
+    for (int r = 0; r < rows_; ++r) {
+        for (int c = 0; c < cols_; ++c) {
+            if (coins_[static_cast<std::size_t>(r) * static_cast<std::size_t>(cols_)
+                      + static_cast<std::size_t>(c)]) {
+                out.push_back({r, c});
+            }
+        }
+    }
+    return out;
+}
+
+// .\Money_robots\src\core\Board.hpp
+#pragma once
+#include <vector>
+#include <cstdint>
+#include "Position.hpp"
+
+class Board {
+public:
+    // rows, cols > 0, иначе std::invalid_argument
+    Board(int rows, int cols);
+
+    [[nodiscard]] int rows() const noexcept { return rows_; }
+    [[nodiscard]] int cols() const noexcept { return cols_; }
+
+    // Бросает std::out_of_range при выходе за границы.
+    [[nodiscard]] bool hasCoin(Position p) const;
+    void placeCoin(Position p);          // идемпотентна
+    [[nodiscard]] bool takeCoin(Position p); // true, если монета была
+
+    [[nodiscard]] int remainingCoins() const noexcept;
+    [[nodiscard]] std::vector<Position> coinPositions() const;
+
+private:
+    [[nodiscard]] std::size_t indexOf(Position p) const;
+
+    int rows_;
+    int cols_;
+    std::vector<std::uint8_t> coins_; // flat, row*cols+col
+};
+
+// .\Money_robots\src\core\Game.cpp
+#include "Game.hpp"
+
+#include <algorithm>
+#include <numeric>
+#include <sstream>
+#include <stdexcept>
+
+Game::Game(GameConfig cfg,
+           std::vector<std::unique_ptr<IRobotStrategy>> strategies,
+           std::shared_ptr<IGameObserver> observer)
+    : cfg_(std::move(cfg)),
+      board_(cfg_.rows, cfg_.cols),
+      strategies_(std::move(strategies)),
+      observer_(std::move(observer)),
+      rng_(cfg_.seed == 0 ? std::random_device{}() : cfg_.seed)
+{
+    cfg_.validate();
+    if (strategies_.empty()) {
+        throw std::invalid_argument("Game: at least one strategy required");
+    }
+    if (cfg_.num_coins > cfg_.rows * cfg_.cols) {
+        throw std::invalid_argument("Game: too many coins for board size");
+    }
+}
+
+void Game::initializeBoard() {
+    const int total_cells = cfg_.rows * cfg_.cols;
+
+    // 1. Равномерная выборка без повторов клеток — тасование пула индексов.
+    //    В Python — random.sample(range(total_cells), num_coins).
+    std::vector<int> pool(total_cells);
+    std::iota(pool.begin(), pool.end(), 0);          // 0..total_cells-1
+    std::shuffle(pool.begin(), pool.end(), rng_);
+
+    for (int i = 0; i < cfg_.num_coins; ++i) {
+        const int flat = pool[i];
+        board_.placeCoin({flat / cfg_.cols, flat % cfg_.cols});
+    }
+}
+
+void Game::initializeRobots() {
+    robots_.reserve(strategies_.size());
+    for (std::size_t i = 0; i < strategies_.size(); ++i) {
+        const int r = std::uniform_int_distribution<int>(0, cfg_.rows - 1)(rng_);
+        const int c = std::uniform_int_distribution<int>(0, cfg_.cols - 1)(rng_);
+        robots_.emplace_back(strategies_[i]->name(), static_cast<int>(i),
+                             Position{r, c});
+    }
+}
+
+GameResult Game::run() {
+    initializeBoard();
+    initializeRobots();
+
+    if (observer_) observer_->onGameStart(board_, robots_);
+
+    for (int turn = 0; turn < cfg_.max_turns; ++turn) {
+        if (observer_) observer_->onTurnStart(turn, robots_);
+
+        // 1. Снимок состояния ОДИН раз — все стратегии видят идентичные данные.
+        //    GameState содержит const-ссылки; менять состояние из стратегии нельзя.
+        std::vector<Action> actions;
+        actions.reserve(robots_.size());
+        for (std::size_t i = 0; i < robots_.size(); ++i) {
+            const GameState state{board_, robots_, static_cast<int>(i),
+                                  turn, cfg_.max_turns};
+            actions.push_back(strategies_[i]->chooseAction(state));
+        }
+
+        // 2. Применяем
+        applyActions(actions, turn);
+
+        if (observer_) observer_->onTurnEnd(turn, actions, board_, robots_);
+
+        // 3. Ранний выход: монет не осталось
+        if (board_.remainingCoins() == 0) break;
+    }
+
+    GameResult result = buildResult();
+    if (observer_) observer_->onGameEnd(result);
+    return result;
+}
+
+void Game::applyActions(const std::vector<Action>& actions, int turn) {
+    // Внутренний инвариант: размер actions совпадает с числом роботов.
+    if (actions.size() != robots_.size()) {
+        throw std::logic_error("Game: actions/robots size mismatch");
+    }
+
+    // Шаг 1. Вычисляем намерения ДО применения — чтобы все стратегии
+    //         действительно «ходили одновременно».
+    std::vector<Position> intended(robots_.size());
+    for (std::size_t i = 0; i < robots_.size(); ++i) {
+        const auto [dr, dc] = deltaOf(actions[i]);
+        const Position cur = robots_[i].position();
+        const Position next{cur.row + dr, cur.col + dc};
+        intended[i] = next.isInside(board_.rows(), board_.cols()) ? next : cur;
+    }
+
+    // Шаг 2. Применяем последовательно: двигаем и собираем монеты.
+    //         Порядок — по индексу робота → монета достаётся «меньшему».
+    for (std::size_t i = 0; i < robots_.size(); ++i) {
+        robots_[i].moveTo(intended[i]);
+        if (board_.takeCoin(intended[i])) {
+            robots_[i].collectCoin(turn);
+        }
+    }
+}
+
+// .\Money_robots\src\core\Game.hpp
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <random>
+#include <vector>
+
+#include "GameConfig.hpp"
+#include "GameResult.hpp"
+#include "IGameObserver.hpp"
+#include "IRobotStrategy.hpp"
+#include "Board.hpp"
+#include "Robot.hpp"
+
+class Game {
+public:
+    Game(GameConfig cfg,
+         std::vector<std::unique_ptr<IRobotStrategy>> strategies,
+         std::shared_ptr<IGameObserver> observer = nullptr);
+
+    [[nodiscard]] GameResult run();
+
+private:
+    void initializeBoard();
+    void initializeRobots();
+    void applyActions(const std::vector<Action>& actions, int turn);
+    [[nodiscard]] GameResult buildResult() const;
+
+    GameConfig cfg_;
+    Board board_;
+    std::vector<Robot> robots_;
+    std::vector<std::unique_ptr<IRobotStrategy>> strategies_;
+    std::shared_ptr<IGameObserver> observer_;
+    std::mt19937 rng_;
+};
+
+// .\Money_robots\src\core\GameConfig.hpp
+#pragma once
+#include <cstdint>
+
+struct GameConfig {
+    int rows       = 10;
+    int cols       = 10;
+    int num_coins  = 20;
+    int max_turns  = 50;
+    std::uint32_t seed = 0;   // 0 = использовать std::random_device
+
+    // Бросает std::invalid_argument при некорректных значениях
+    void validate() const;
+};
+
+// .\Money_robots\src\core\GameResult.cpp
+#include "GameResult.hpp"
+
+#include <algorithm>
+#include <limits>
+#include <numeric>
+
+namespace {
+
+// -1 означает «робот не взял ни одной монеты». Для сортировки
+// трактуем это как «бесконечно поздно» — такой игрок проигрывает
+// по тай-брейку любому, кто взял хоть одну.
+int lastTurnOrInf(int t) noexcept {
+    return t < 0 ? std::numeric_limits<int>::max() : t;
+}
+
+} // namespace
+
+std::vector<int> GameResult::ranking() const {
+    // Возвращаем индексы players[] в порядке «лучший первым».
+    // Не сортируем сами players — копия дороже и мы теряем
+    // соответствие с индексами роботов.
+    std::vector<int> order(players.size());
+    std::iota(order.begin(), order.end(), 0);
+
+    std::sort(order.begin(), order.end(), [this](int a, int b) {
+        const RobotResult& pa = players[a];
+        const RobotResult& pb = players[b];
+
+        // 1. Очки — главный критерий.
+        if (pa.score != pb.score) return pa.score > pb.score;
+
+        // 2. Меньший ход последнего взятия — лучше.
+        const int ta = lastTurnOrInf(pa.last_coin_turn);
+        const int tb = lastTurnOrInf(pb.last_coin_turn);
+        if (ta != tb) return ta < tb;
+
+        // 3. Меньшее суммарное расстояние — лучше.
+        if (pa.distance != pb.distance) return pa.distance < pb.distance;
+
+        // 4. По имени — для детерминизма. Без этого std::sort мог бы
+        //    переставлять равных игроков по-разному в разных запусках.
+        return pa.name < pb.name;
+    });
+    return order;
+}
+
+std::vector<int> GameResult::winners() const {
+    std::vector<int> out;
+    if (players.empty()) return out;
+
+    // Победитель — тот, у кого МАКСИМАЛЬНЫЙ score. Тай-брейки здесь
+    // не применяются: победителей может быть несколько, и это честно.
+    int best = players.front().score;
+    for (const auto& p : players) {
+        best = std::max(best, p.score);
+    }
+    for (int i = 0; i < static_cast<int>(players.size()); ++i) {
+        if (players[i].score == best) out.push_back(i);
+    }
+    return out;
+}
+
+// .\Money_robots\src\core\GameResult.hpp
+#pragma once
+#include <string>
+#include <vector>
+
+struct RobotResult {
+    std::string name;
+    int score         = 0;
+    int last_coin_turn = -1;  // -1 = монет не было
+    int distance      = 0;
+    int index         = 0;
+};
+
+struct GameResult {
+    std::vector<RobotResult> players;
+    // Отсортировано по: score↓, last_coin_turn↑, distance↑
+    // (значение -1 в last_coin_turn трактуем как INT_MAX)
+    [[nodiscard]] std::vector<int> ranking() const;
+    [[nodiscard]] std::vector<int> winners() const; // все с максимальным score
+};
+
+// .\Money_robots\src\core\GameState.hpp
+// GameState.hpp
+#pragma once
+#include <cstdint>
+#include <vector>
+#include "Board.hpp"
+#include "Robot.hpp"
+
+struct GameState {
+    const Board& board;
+    const std::vector<Robot>& robots;
+    int self_index;
+    int turn;
+    int max_turns;
+    std::uint32_t rng_value;
+};
+
+// .\Money_robots\src\core\Position.hpp
+#pragma once
+
+struct Position {
+    int row = 0;
+    int col = 0;
+    
+    bool operator==(const Position&) const = default;
+
+    [[nodiscard]] int manhattanTo(const Position& other) const noexcept;
+    [[nodiscard]] bool isInside(int rows, int cols) const noexcept;
+};
+
+// .\Money_robots\src\core\Rng.hpp
+#pragma once
+#include <cstdint>
+#include <random>
+
+// Обёртка над std::mt19937. Решает одну задачу: превратить
+// «seed как его задал пользователь» в «готовый движок».
+//
+// НЕ потокобезопасен: у каждого потока должен быть свой Rng.
+// (std::mt19937 — как std::rand, но с явным состоянием.)
+class Rng {
+public:
+    // seed == 0 → взять энтропию из std::random_device.
+    // Иначе — детерминированный запуск.
+    explicit Rng(std::uint32_t seed = 0)
+        : engine_(resolveSeed(seed)) {}
+
+    // Следующее 32-битное значение. Для выбора из N вариантов
+    // % N даёт лёгкое смещение, но для игр это несущественно.
+    [[nodiscard]] std::uint32_t next() noexcept {
+        return static_cast<std::uint32_t>(engine_());
+    }
+
+    // Доступ к движку — для std::shuffle, std::uniform_int_distribution
+    // и всего, что принимает UniformRandomBitGenerator.
+    [[nodiscard]] std::mt19937& engine() noexcept { return engine_; }
+    [[nodiscard]] const std::mt19937& engine() const noexcept { return engine_; }
+
+private:
+    static std::uint32_t resolveSeed(std::uint32_t requested) {
+        if (requested != 0) return requested;
+        std::random_device rd;
+        return static_cast<std::uint32_t>(rd());
+    }
+
+    std::mt19937 engine_;
+};
+
+// .\Money_robots\src\core\Robot.cpp
+#include "Robot.hpp"
+
+#include <utility>
+
+Robot::Robot(std::string name, int index, Position start)
+    : name_(std::move(name)), index_(index), pos_(start)
+{}
+
+void Robot::moveTo(Position new_pos) noexcept {
+    // distanceTraveled — суммарное манхэттенское перемещение.
+    // Если робот «пытался выйти за край», Game оставил его на месте
+    // (см. applyActions), и сюда придёт pos == new_pos → +0.
+    // Если реально сдвинулся — +1. Логика «+ что» живёт здесь,
+    // а не в Game: это свойство робота, не движка.
+    distance_ += pos_.manhattanTo(new_pos);
+    pos_ = new_pos;
+}
+
+void Robot::collectCoin(int turn) noexcept {
+    ++score_;
+    // Игровое правило из задания: при равенстве очков выигрывает тот,
+    // кто забрал последнюю монету РАНЬШЕ. Храним ход последнего взятия;
+    // при сравнении в GameResult::ranking() -1 трактуем как «никогда».
+    last_coin_turn_ = turn;
+}
+
+// .\Money_robots\src\core\Robot.hpp
+#pragma once
+#include <string>
+#include "Position.hpp"
+
+class Robot {
+public:
+    Robot(std::string name, int index, Position start);
+
+    [[nodiscard]] const std::string& name() const noexcept { return name_; }
+    [[nodiscard]] int index() const noexcept { return index_; }
+    [[nodiscard]] Position position() const noexcept { return pos_; }
+    [[nodiscard]] int score() const noexcept { return score_; }
+    [[nodiscard]] int distanceTraveled() const noexcept { return distance_; }
+    // Ход (0-based), на котором робот взял последнюю монету, или -1
+    [[nodiscard]] int lastCoinTurn() const noexcept { return last_coin_turn_; }
+
+    // Мутаторы — вызываются только Game.
+    void moveTo(Position new_pos) noexcept;   // +1 к distance, если реально сдвинулся
+    void collectCoin(int turn) noexcept;      // score++, last_coin_turn_ = turn
+
+private:
+    std::string name_;
+    int index_;
+    Position pos_;
+    int score_ = 0;
+    int distance_ = 0;
+    int last_coin_turn_ = -1;
+};
+
