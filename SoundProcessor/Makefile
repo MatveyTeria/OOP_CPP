@@ -1,5 +1,5 @@
 CXX      := g++
-CXXFLAGS := -std=c++20 -Wall -Wextra -Iinclude -IC:/msys64/ucrt64/include -O3
+CXXFLAGS = -std=c++20 -Wall -Wextra -g -O0 -Iinclude
 GTEST_FLAGS := ...
 
 LIB_SRCS := src/audio/WavReader.cpp src/config/ConfigParser.cpp \
@@ -7,7 +7,8 @@ LIB_SRCS := src/audio/WavReader.cpp src/config/ConfigParser.cpp \
 	src/factory/ConverterRegistry.cpp src/audio/WavWriter.cpp
 LIB_OBJS := $(LIB_SRCS:.cpp=.o)
 
-TEST_SRCS := tests/ExceptionsTests.cpp
+TEST_SRCS := tests/ExceptionsTests.cpp tests/TestUtils.cpp \
+			 tests/WavReaderTests.cpp tests/WavWriterTests.cpp
 TEST_OBJS := $(TEST_SRCS:.cpp=.o)
 
 export TMPDIR := $(CURDIR)/tmp
@@ -31,4 +32,4 @@ test: run_tests
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	rm -f $(LIB_OBJS) $(TEST_OBJS) app/main.o app run_tests
+	rm -f $(LIB_OBJS) $(TEST_OBJS) app/main.o run_tests

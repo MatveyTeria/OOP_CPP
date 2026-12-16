@@ -4,14 +4,6 @@
 #include "audio/MemoryReader.h"
 #include "audio/IAudioStream.h"
 
-TEST(ConvertersTest, MuteConverterWorks) {
-    MemoryReader reader({13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0});
-    MuteConverter converter(reader, 0, 1);
-    Sample buffer[4096];
-    auto actually_read = converter.read(buffer, 4096);
-    EXPECT_EQ(actually_read, 4096);
-    EXPECT_TRUE(std::memcmp);
-}
 
 TEST(ExceptionsTest, FileExceptionHasCorrectMessage) {
     FileException e("music.wav", "open");

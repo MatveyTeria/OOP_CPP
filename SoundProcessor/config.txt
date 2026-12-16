@@ -1,0 +1,4 @@
+mute 1 1.9
+gain 2
+mix $2 7
+gain 1.4

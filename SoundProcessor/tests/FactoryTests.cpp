@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include "factory/ConverterFactories.h"
+#include "exceptions/Exceptions.h"
 
 TEST(ExceptionsTest, CommandLineExceptionHasCorrectExitCode) {
     CommandLineException e("Invalid arguments");
