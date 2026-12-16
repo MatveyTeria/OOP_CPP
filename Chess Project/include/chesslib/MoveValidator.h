@@ -25,16 +25,16 @@ public:
         Color by_color
     ) const noexcept;
 
+    bool is_king_in_check(
+        const Board& board,
+        Color king_color
+    ) const noexcept;
+
 private:
     bool is_path_clear(
         const Board& board,
         Square from,
         Square to
-    ) const noexcept;
-
-    bool is_king_in_check(
-        const Board& board,
-        Color king_color
     ) const noexcept;
 
     bool is_castling_pseudo_legal(

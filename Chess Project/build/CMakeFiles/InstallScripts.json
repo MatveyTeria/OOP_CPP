@@ -1,7 +1,7 @@
 {
 	"InstallScripts" : 
 	[
-		"C:/OOP_CPP/Chess Project/build/cmake_install.cmake"
+		"/d/OOP_CPP/Chess Project/build/cmake_install.cmake"
 	],
 	"Parallel" : false
 }
